@@ -15,9 +15,10 @@ self.onmessage=async({data})=>{
    self.postMessage({type:'ready'});
   }else if(data.type==='generate'){
    criterion.reset();
-   const streamer=new TextStreamer(generator.tokenizer,{skip_prompt:true,skip_special_tokens:true,callback_function:text=>self.postMessage({type:'token',text})});
-   await generator(data.messages,{max_new_tokens:advanced?350:220,do_sample:false,streamer,stopping_criteria:[criterion]});
-   self.postMessage({type:'done'});
+   const max=advanced?440:300;let count=0;
+   const streamer=new TextStreamer(generator.tokenizer,{skip_prompt:true,skip_special_tokens:true,token_callback_function:tokens=>count+=tokens.length,callback_function:text=>self.postMessage({type:'token',text})});
+   await generator(data.messages,{max_new_tokens:max,do_sample:false,streamer,stopping_criteria:[criterion]});
+   self.postMessage({type:'done',truncated:count>=max});
   }else if(data.type==='stop'){criterion?.interrupt()}
  }catch(e){self.postMessage({type:'error',message:e?.message||'El dispositivo no pudo ejecutar el modelo'})}
 };

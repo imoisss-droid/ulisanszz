@@ -14,3 +14,25 @@
 .main > .progress-section{width:calc(100% - 32px);max-width:740px;flex:none;margin:10px auto 0}
 
 .about-detail a{color:var(--accent);text-decoration:underline}
+
+.composer-tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0}
+.web-toggle{display:flex;align-items:center;gap:6px;border:1px solid #435b4d;padding:7px 10px;border-radius:10px;background:transparent;color:var(--muted);font-size:12px;font-weight:650;white-space:nowrap;line-height:1.2}
+.web-toggle.selected{background:#a1fad0;color:#163226;border-color:#a1fad0}
+.web-toggle:disabled{opacity:.5}
+.web-icon{font-size:17px;line-height:1}
+.web-hint{margin:0 5px 3px;font-size:12px;color:#a7cbb9;line-height:1.4}
+.search-note{color:var(--muted);font-size:12px;line-height:1.5;margin:12px 0 0;padding:7px 10px;border-left:2px solid #527c66;background:#1a2a23;white-space:normal}
+.sources{display:flex;flex-direction:column;gap:6px;margin-top:12px;white-space:normal}
+.sources-heading{color:#aac9b8;font-size:12px}
+.source-link{display:block;color:var(--text);border:1px solid var(--line);border-radius:11px;background:var(--panel);padding:10px 12px;text-decoration:none;overflow-wrap:anywhere;line-height:1.45}
+.source-link:hover{border-color:var(--accent)}
+.source-link strong{display:block;font-size:13px;font-weight:650}
+.source-link small{display:block;color:#9bd2b6;font-size:11px;margin-top:2px}
+.source-snippet{display:block;color:var(--muted);font-size:12px;margin-top:5px}
+.search-open{display:inline-block;font-size:13px;color:var(--accent);margin-top:10px;text-decoration:underline}
+.continuation{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin-top:14px;white-space:normal}
+.continuation small{color:var(--muted);font-size:11px}
+.continue-button{background:transparent;color:var(--accent);border:1px solid #507a65;border-radius:10px;padding:8px 11px;font-size:13px;font-weight:650}
+@media(max-width:680px){.composer-tools{gap:6px}.composer-tools .local-pill{font-size:10px;padding-left:3px}.web-toggle{padding:7px 8px;font-size:11px}.web-hint{font-size:11px}.send{flex-shrink:0}}
+
+.source-credit{color:var(--muted);font-size:11px;text-decoration:underline}
