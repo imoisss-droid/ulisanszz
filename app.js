@@ -106,7 +106,7 @@ function setWeb(on){
 }
 function toggleWeb(){
  if(loading||generating)return;
- if(!webEnabled&&!confirm('Al activar Internet, solo tu siguiente pregunta se enviará a Tavily y, si no está disponible, a GDELT (noticias) o Wikipedia en español o inglés (información general y comparaciones). Tu memoria e historial no se envían. No introduzcas datos privados. ¿Activar?'))return;
+ if(!webEnabled&&!confirm('Al activar Internet, solo tu siguiente pregunta se enviará a Tavily y, si no está disponible, a GDELT (noticias) o Wikipedia en español o inglés (información general). Las comparaciones sencillas pueden consultar Wikipedia y Wikidata directamente. Tu memoria e historial no se envían. No introduzcas datos privados. ¿Activar?'))return;
  setWeb(!webEnabled);$('input').focus()
 }
 function safeURL(value){
@@ -163,7 +163,7 @@ function shouldAutoSearch(q){
 function allowSearch(q,manual){
  if(manual)return !privateText(q);
  if(!autoWeb||!shouldAutoSearch(q))return false;
- return confirm('Esta pregunta parece necesitar datos de Internet. ¿Quieres buscarla?\n\n'+q+'\n\nSe enviará solo esta pregunta a Tavily y, si es necesario, a GDELT o Wikipedia en español o inglés. Tu historial y memoria se quedan aquí.');
+ return confirm('Esta pregunta parece necesitar datos de Internet. ¿Quieres buscarla?\n\n'+q+'\n\nSe enviará solo esta pregunta a Tavily y, si es necesario, a GDELT, Wikipedia en español o inglés o Wikidata. Las comparaciones sencillas pueden consultar Wikipedia y Wikidata primero. Tu historial y memoria se quedan aquí.');
 }
 async function requestJSON(url,options,signal,ms){
  const ctrl=new AbortController(),abort=()=>ctrl.abort();
@@ -221,14 +221,18 @@ async function searchTavily(q,signal){
  return normalizeSources(data.results,true);
 }
 function wikiParams(){
- return new URLSearchParams({action:'query',prop:'extracts|info|pageprops',ppprop:'disambiguation',inprop:'url',exintro:'1',explaintext:'1',exchars:'1100',exlimit:'3',format:'json',formatversion:'2',origin:'*'});
+ return new URLSearchParams({action:'query',prop:'extracts|info|pageprops',ppprop:'disambiguation|wikibase_item',inprop:'url',exintro:'1',explaintext:'1',exchars:'1100',exlimit:'3',format:'json',formatversion:'2',origin:'*'});
 }
 async function wikiRequest(params,lang,signal){
- const data=await requestJSON('https://'+lang+'.wikipedia.org/w/api.php?'+params,{headers:{'Api-User-Agent':'Ulisanszz/0.6 (https://imoisss-droid.github.io/ulisanszz/)'}},signal,9000);
+ const data=await requestJSON('https://'+lang+'.wikipedia.org/w/api.php?'+params,{headers:{'Api-User-Agent':'Ulisanszz/0.6.1 (https://imoisss-droid.github.io/ulisanszz/)'}},signal,9000);
  if(data.error)throw new Error('Error de Wikipedia');
  const pages=Array.isArray(data.query?.pages)?data.query.pages:[];
- return normalizeSources(pages.filter(p=>!p.missing&&!Object.hasOwn(p.pageprops||{},'disambiguation')&&typeof p.extract==='string'&&p.extract.trim().length>40)
-  .sort((a,b)=>(a.index??999)-(b.index??999)).map(p=>({url:p.fullurl,title:p.title,content:p.extract})),false,1050);
+ const articlePages=pages.filter(p=>!p.missing&&!Object.hasOwn(p.pageprops||{},'disambiguation')&&typeof p.extract==='string'&&p.extract.trim().length>40)
+  .sort((a,b)=>(a.index??999)-(b.index??999));
+ return normalizeSources(articlePages.map(p=>({url:p.fullurl,title:p.title,content:p.extract})),false,1050).map(source=>{
+  const id=articlePages.find(p=>safeURL(p.fullurl)===source.url)?.pageprops?.wikibase_item;
+  return typeof id==='string'&&/^Q[1-9]\d{0,14}$/.test(id)?{...source,wikidataId:id}:source;
+ });
 }
 function normalizedTitle(t){return String(t).normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()}
 function relevantWikiTitle(title,topic){
@@ -276,6 +280,95 @@ async function searchWiki(q,signal){
  if(failure)throw failure;
  return [];
 }
+// Construir comparaciones sencillas directamente a partir de campos de Wikidata (CC0).
+// Evita pedir al modelo que adivine especificaciones o genere sus propias referencias.
+const TABLE_PROPERTIES=[
+ ['description','Descripción'],['P178','Desarrollador'],['P577','Fechas de lanzamiento registradas'],
+ ['P155','Modelo anterior'],['P176','Fabricantes registrados'],['P306','Sistema operativo registrado'],
+ ['P571','Fecha de fundación o creación'],['P123','Editor'],['P50','Autor'],['P57','Director'],
+ ['P136','Género'],['P495','País de origen'],['P17','País'],['P31','Clasificación'],['P179','Serie']
+];
+const ROW_COUNTS={una:1,un:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6};
+function simpleComparisonTable(q){
+ return wantsTable(q)&&comparisonTopics(q).length===2&&/\b(?:tabla|cuadro(?:\s+comparativo)?)(?:\s+de\s+(?:[1-6]|una?|dos|tres|cuatro|cinco|seis)\s+filas?)?[.!?\s]*$/i.test(q);
+}
+function rowCount(q){
+ const n=q.match(/\b(?:tabla|cuadro(?:\s+comparativo)?)\s+de\s+([1-6]|una?|dos|tres|cuatro|cinco|seis)\s+filas?/i)?.[1]?.toLowerCase();
+ return ROW_COUNTS[n]||Number(n)||4;
+}
+function validEntityId(id){return typeof id==='string'&&/^Q[1-9]\d{0,14}$/.test(id)}
+async function wikidataEntities(ids,props,signal){
+ if(!ids.length)return {};
+ const params=new URLSearchParams({action:'wbgetentities',ids:ids.join('|'),props,languages:'es|en',format:'json',origin:'*'});
+ if(props.includes('sitelinks'))params.set('sitefilter','eswiki|enwiki');
+ const data=await requestJSON('https://www.wikidata.org/w/api.php?'+params,{headers:{'Api-User-Agent':'Ulisanszz/0.6.1 (https://imoisss-droid.github.io/ulisanszz/)'}},signal,9000);
+ if(data.error||!data.entities)throw new Error('No se pudieron consultar las fichas');
+ return data.entities;
+}
+function entityClaims(entity,prop){
+ const available=Array.isArray(entity?.claims?.[prop])?entity.claims[prop]:[];
+ const valid=available.filter(c=>c.rank!=='deprecated'&&c.mainsnak?.snaktype==='value'&&c.mainsnak?.datavalue);
+ const preferred=valid.filter(c=>c.rank==='preferred');
+ return (preferred.length?preferred:valid).map(c=>c.mainsnak.datavalue).slice(0,8);
+}
+function wikiText(obj){return obj?.es?.value||obj?.en?.value||''}
+function safeCell(value,max=160){return cleanSource(value,max).replace(/\|/g,' / ').replace(/\[\d+\]/g,'').replace(/[*_`]/g,'').trim()}
+function dataValue(v,labels){
+ if(v.type==='wikibase-entityid'&&validEntityId(v.value?.id)){
+  const item=labels[v.value.id];return wikiText(item?.labels)||item?.sitelinks?.eswiki?.title||item?.sitelinks?.enwiki?.title||'';
+ }
+ if(v.type==='time'){
+  const t=v.value;if(!t||!String(t.calendarmodel||'').endsWith('/Q1985727'))return '';
+  const d=String(t.time).match(/^\+(\d{1,6})-(\d{2})-(\d{2})T/);
+  if(!d)return '';
+  const year=Number(d[1]),month=Number(d[2]),day=Number(d[3]);
+  if(!year||t.precision<9)return '';
+  if(t.precision===9)return String(year);
+  if(month<1||month>12)return '';
+  if(t.precision===10)return String(month).padStart(2,'0')+'/'+year;
+  if(day<1||day>31)return '';
+  return String(day).padStart(2,'0')+'/'+String(month).padStart(2,'0')+'/'+year;
+ }
+ if(v.type==='monolingualtext')return v.value?.text||'';
+ if(v.type==='string')return typeof v.value==='string'?v.value:'';
+ return '';
+}
+function fieldValues(entity,prop,labels){
+ if(prop==='description')return safeCell(wikiText(entity?.descriptions),180);
+ const values=entityClaims(entity,prop),resolved=values.map(v=>safeCell(dataValue(v,labels),100));
+ const list=[...new Set(resolved.filter(Boolean))];if(!list.length)return '';
+ // Señal de que hay más datos o registros cuyo nombre no se pudo resolver.
+ const omitted=list.length>4||resolved.some(v=>!v);
+ return list.slice(0,4).join('; ')+(omitted?'; otros registros no mostrados':'');
+}
+async function structuredComparison(q,sources,signal){
+ const ids=sources.map(s=>s.wikidataId);
+ if(ids.length!==2||ids[0]===ids[1]||!ids.every(validEntityId))return null;
+ const entities=await wikidataEntities(ids,'descriptions|claims',signal);
+ if(!ids.every(id=>entities[id]&&!entities[id].missing))return null;
+ const related=[];
+ for(const id of ids)for(const [prop] of TABLE_PROPERTIES)for(const v of entityClaims(entities[id],prop)){
+  if(v.type==='wikibase-entityid'&&validEntityId(v.value?.id)&&!related.includes(v.value.id))related.push(v.value.id);
+ }
+ // Maximum 50 IDs per anonymous request; bound the number of lookups.
+ let labels={};
+ if(related.length)labels=await wikidataEntities(related.slice(0,50),'labels|sitelinks',signal);
+ const rows=[];
+ for(const [prop,title] of TABLE_PROPERTIES){
+  const values=ids.map(id=>fieldValues(entities[id],prop,labels));
+  // Rows must have a known value for both entities; never fill a missing cell with generated text.
+  if(values.every(Boolean))rows.push({title,values});
+  if(rows.length>=rowCount(q))break;
+ }
+ // Only show a direct table if there is enough comparable data for the requested row count.
+ if(rows.length<rowCount(q))return null;
+ const table=['| Característica | '+sources.map(s=>safeCell(s.title,90)).join(' | ')+' |','| --- | --- | --- |',...rows.map(r=>'| '+r.title+' | '+r.values.map((v,i)=>v+' ['+(i+1)+']').join(' | ')+' |')].join('\n');
+ return {
+  answer:'**Comparación a partir de los datos registrados en Wikidata:**\n\n'+table+'\n\nSon campos de las fichas consultadas, no una valoración de cuál es mejor. Pueden estar incompletos; no incluyen precios actuales ni pruebas de rendimiento.',
+  sources:ids.map((id,i)=>({title:sources[i].title,url:'https://www.wikidata.org/wiki/'+id,kind:'external',snippet:sourceExcerpt(rows.map(r=>r.title+': '+r.values[i]).join('. '),700)})),
+  provider:'Wikidata',notice:'Tabla construida directamente con datos de Wikidata (CC0) · '+new Date().toLocaleString('es-ES')+'. No generada por el modelo de IA.'
+ };
+}
 async function searchGdelt(q,signal){
  let topic=newsTopic(q).replace(/[()|:"“”]/g,' ').replace(/\s+/g,' ').trim().slice(0,140);
  if(topic.length<3||/^(?:noticias|hoy|novedades|titulares)(?: de hoy)?$/i.test(topic))return [];
@@ -299,6 +392,18 @@ async function searchWeb(q,signal,onFallback){
  let note='';
  const news=isNewsQuery(q),current=requiresFreshData(q),topics=comparisonTopics(q);
  const externalUrl=news?newsLink(q):'https://www.google.com/search?q='+encodeURIComponent(q);
+ let preWiki=null;
+ if(!current&&simpleComparisonTable(q)){
+  onFallback?.('Buscando directamente los dos temas.','Wikipedia');
+  try{
+   preWiki=await wikiComparison(topics,signal);
+   if(preWiki.length===2&&preWiki.every(s=>validEntityId(s.wikidataId))){
+    onFallback?.('Se han encontrado los artículos. Consultando sus fichas de datos.','Wikidata');
+    const exact=await structuredComparison(q,preWiki,signal);
+    if(exact)return {...exact,searchUrl:externalUrl};
+   }
+  }catch(e){if(signal.aborted)throw e}
+ }
  try{
   const sources=await searchTavily(q,signal);
   if(sources.length)return{sources,provider:'Tavily',notice:'Búsqueda '+(news?'de noticias':'web')+' · '+new Date().toLocaleString('es-ES'),searchUrl:news?externalUrl:undefined};
@@ -316,7 +421,7 @@ async function searchWeb(q,signal,onFallback){
  if(current)return{sources:[],provider:'',notice:note+' Wikipedia no permite confirmar esta información actual.',searchUrl:externalUrl};
  onFallback?.(note,'Wikipedia');
  try{
-  const sources=topics.length?await wikiComparison(topics,signal):await searchWiki(q,signal);
+  const sources=preWiki??(topics.length?await wikiComparison(topics,signal):await searchWiki(q,signal));
   if(sources.length){
    const partial=topics.length===2&&sources.length<2;
    return{sources,provider:'Wikipedia',comparison:topics.length===2,notice:note+(partial?' Solo se encontró información de uno de los temas; no es una comparación completa.':topics.length?' Se han consultado los dos temas por separado en Wikipedia.':' Consulta de apoyo en Wikipedia.')+' No confirma precios, disponibilidad ni noticias actuales.',searchUrl:externalUrl};
@@ -379,7 +484,7 @@ function appendSources(b,m){
  }
  if(Array.isArray(m.sources)&&m.sources.length){
   const group=document.createElement('div');group.className='sources';
-  const heading=document.createElement('strong');heading.className='sources-heading';heading.textContent='Resultados de '+(m.searchProvider||'Internet');group.append(heading);if(m.searchProvider==='Wikipedia'){const credit=document.createElement('a');credit.href='https://creativecommons.org/licenses/by-sa/4.0/';credit.target='_blank';credit.rel='noopener noreferrer';credit.className='source-credit';credit.textContent='Fragmentos de Wikipedia · CC BY-SA';group.append(credit)}else if(m.searchProvider==='GDELT'){const credit=document.createElement('a');credit.href='https://www.gdeltproject.org/';credit.target='_blank';credit.rel='noopener noreferrer';credit.className='source-credit';credit.textContent='Titulares: The GDELT Project';group.append(credit)}
+  const heading=document.createElement('strong');heading.className='sources-heading';heading.textContent='Resultados de '+(m.searchProvider||'Internet');group.append(heading);if(m.searchProvider==='Wikidata'){const credit=document.createElement('a');credit.href='https://creativecommons.org/publicdomain/zero/1.0/';credit.target='_blank';credit.rel='noopener noreferrer';credit.className='source-credit';credit.textContent='Datos de Wikidata · CC0';group.append(credit)}else if(m.searchProvider==='Wikipedia'){const credit=document.createElement('a');credit.href='https://creativecommons.org/licenses/by-sa/4.0/';credit.target='_blank';credit.rel='noopener noreferrer';credit.className='source-credit';credit.textContent='Fragmentos de Wikipedia · CC BY-SA';group.append(credit)}else if(m.searchProvider==='GDELT'){const credit=document.createElement('a');credit.href='https://www.gdeltproject.org/';credit.target='_blank';credit.rel='noopener noreferrer';credit.className='source-credit';credit.textContent='Titulares: The GDELT Project';group.append(credit)}
   m.sources.slice(0,3).forEach((item,i)=>{
    const href=safeURL(item.url);if(!href)return;
    const a=document.createElement('a');a.className='source-link';a.href=href;a.target='_blank';a.rel='noopener noreferrer';
@@ -506,7 +611,7 @@ function loadCPU(){
  if(selected==='ultra')return Promise.reject(new Error('Ultra requiere WebGPU; selecciona Avanzado o Ligero.'));
  progress({progress:.01,text:'Modo CPU: descargando el motor alternativo (puede tardar varios minutos)…'});
  return new Promise((resolve,reject)=>{
-  const w=new Worker('./cpu-worker.js?v=0.6',{type:'module'});cpuWorker=w;
+  const w=new Worker('./cpu-worker.js?v=0.6.1',{type:'module'});cpuWorker=w;
   w.onerror=()=>{w.terminate();cpuWorker=null;reject(new Error('No se pudo iniciar el motor alternativo. Comprueba tu conexión.'))};
   w.onmessage=({data})=>{if(data.type==='progress')progress(data);if(data.type==='ready'){engine={kind:'cpu'};resolve();}if(data.type==='error'){w.terminate();cpuWorker=null;reject(new Error(data.message));}};
   w.postMessage({type:'load',size:selected});
@@ -644,6 +749,7 @@ async function send(){
     target.content=isNewsQuery(q)?'No he podido verificar las noticias recientes. Eso no significa que no existan. Puedes consultar Google Noticias directamente con el enlace de abajo.':requiresFreshData(q)?'No he podido obtener resultados de Internet en este momento. No voy a inventar una respuesta actualizada. Inténtalo más tarde o abre la búsqueda directamente.':'No he encontrado fuentes para esta consulta. Puedes abrir la búsqueda directamente o repetir tu pregunta añadiendo «sin Internet» para obtener una orientación local, sin datos verificados de Internet.';
     return;
    }
+   if(result.answer){target.content=result.answer;return}
    if(result.headlinesOnly){target.content='He encontrado estos titulares recientes. No he leído los artículos completos: abre las fuentes para verificar la información.';return}
    if(!engine){target.content='He encontrado estos resultados. Activa la IA para obtener un resumen en próximas consultas, o abre las fuentes directamente.';return}
    target.pending='Redactando con las fuentes…';render();messages=webMessages(q,result);
