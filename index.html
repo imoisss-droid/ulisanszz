@@ -4,7 +4,7 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#111a19"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="description" content="Ulisanszz, un asistente de IA personal y minimalista que funciona en tu dispositivo.">
-<title>Ulisanszz — Tu espacio para preguntar</title><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="styles.css">
+<title>Ulisanszz — Tu espacio para preguntar</title><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="styles.css?v=0.2">
 </head>
 <body>
 <div class="shell">
@@ -12,17 +12,18 @@
     <div class="brand"><div class="brand-mark" aria-hidden="true"><span></span></div><div><strong>ulisanszz<span>.</span></strong><small>INTELIGENCIA PERSONAL</small></div><button class="icon close-side" id="closeSide" aria-label="Cerrar menú">×</button></div>
     <button class="new-button" id="newChat"><b>＋</b> Nueva conversación</button>
     <div class="side-label">Tus conversaciones</div><div id="history" class="history"></div>
-    <div class="side-bottom"><div class="engine-note"><span class="live-dot" id="sideDot"></span><div><strong id="sideStatus">IA sin activar</strong><small>Modelo en tu dispositivo</small></div></div><button id="aboutButton" class="side-link">Acerca de Ulisanszz <span>ⓘ</span></button><button id="shareButton" class="side-link">Compartir <span>↥</span></button></div>
+    <div class="side-bottom"><div class="engine-note"><span class="live-dot" id="sideDot"></span><div><strong id="sideStatus">IA sin activar</strong><small id="modelCaption">Modo ligero · local</small></div></div><button id="aboutButton" class="side-link">Acerca de Ulisanszz <span>ⓘ</span></button><button id="shareButton" class="side-link">Compartir <span>↥</span></button></div>
   </aside>
   <div class="shade" id="shade"></div>
   <main class="main">
-    <header class="topbar"><button class="icon menu" id="openSide" aria-label="Abrir conversaciones">☰</button><div class="top-title"><span class="mini-mark">u.</span><span>Ulisanszz</span><span class="beta">BETA</span></div><button class="status-button" id="statusButton"><span class="live-dot" id="topDot"></span><span id="topStatus">Activar IA</span></button></header>
+    <header class="topbar"><button class="icon menu" id="openSide" aria-label="Abrir conversaciones">☰</button><div class="top-title"><span class="mini-mark">u.</span><span>Ulisanszz</span><span class="beta">v0.2</span></div><div class="top-controls"><select id="modelSelect" aria-label="Nivel de IA"><option value="light">Ligero</option><option value="advanced">Avanzado</option></select><button class="status-button" id="statusButton"><span class="live-dot" id="topDot"></span><span id="topStatus">Activar IA</span></button></div></header>
+    <div class="progress-section" id="progressSection" hidden><div class="progress-rail"><div id="progressBar"></div></div><div id="progressText">Preparando el modelo…</div></div>
     <div class="viewport" id="viewport">
       <section id="welcome" class="welcome">
         <div class="hero-mark"><div class="brand-mark"><span></span></div></div>
         <div class="hero-heading"><div class="eyebrow">TU ASISTENTE PERSONAL</div><h1>¿Qué tienes<br>en mente?</h1><p>Ideas, respuestas y un lugar para explorar cualquier pregunta.</p></div>
-        <div class="launch" id="launch"><div class="launch-copy"><strong>Activa tu inteligencia local</strong><p>La primera vez se descarga el modelo (varios cientos de MB). Usa wifi. Tus mensajes se procesan en este dispositivo.</p></div><button class="activate" id="activate">Activar IA <span>＋</span></button></div>
-        <div class="progress-section" id="progressSection" hidden><div class="progress-rail"><div id="progressBar"></div></div><div id="progressText">Preparando el modelo…</div></div>
+        <div class="launch" id="launch"><div class="launch-copy"><strong>Activa tu inteligencia local</strong><p id="modelDescription">Descarga inicial de varios cientos de MB. Recomendado para móviles. Usa wifi.</p></div><button class="activate" id="activate">Activar IA <span>＋</span></button></div>
+        
         <div class="prompt-header">Prueba con algo</div>
         <div class="prompts">
           <button class="prompt" data-prompt="Dame cinco ideas originales para un proyecto tecnológico que pueda hacer en casa."><span class="prompt-symbol">✳</span><span><strong>Crear algo</strong><small>Ideas para tu próximo proyecto</small></span></button>
@@ -32,12 +33,13 @@
         </div>
       </section>
       <section id="messages" class="messages" aria-live="polite" hidden></section>
+      
       <div id="chatError" class="error" hidden role="alert"></div>
     </div>
-    <footer class="composer-wrap"><form class="composer" id="composer"><textarea id="input" rows="1" placeholder="Escribe cualquier pregunta…" aria-label="Mensaje" maxlength="4000"></textarea><div class="composer-actions"><span class="local-pill"><span>◉</span> IA local · gratuita</span><button type="submit" class="send" id="send" aria-label="Enviar mensaje">↑</button><button type="button" class="send stop" id="stop" aria-label="Detener respuesta" hidden>■</button></div></form><p class="disclaimer">Ulisanszz puede equivocarse. Comprueba los datos importantes.</p></footer>
+    <footer class="composer-wrap"><form class="composer" id="composer"><textarea id="input" rows="1" placeholder="Escribe cualquier pregunta…" aria-label="Mensaje" maxlength="4000"></textarea><div class="composer-actions"><span class="local-pill"><span>◉</span><span id="modePill">Ligero · IA local gratuita</span></span><button type="submit" class="send" id="send" aria-label="Enviar mensaje">↑</button><button type="button" class="send stop" id="stop" aria-label="Detener respuesta" hidden>■</button></div></form><p class="disclaimer">Ulisanszz puede equivocarse. Comprueba los datos importantes.</p></footer>
   </main>
 </div>
-<dialog id="about"><div class="dialog-head"><div class="brand-mark"><span></span></div><button class="icon" id="closeAbout" aria-label="Cerrar">×</button></div><h2>Sobre Ulisanszz</h2><p>Primera versión de un asistente general independiente, con un modelo de lenguaje abierto que se ejecuta en tu navegador.</p><div class="about-detail"><strong>Versión beta · Modelo local</strong><p>Utiliza WebGPU cuando está disponible, con un modo CPU alternativo más lento. Requiere suficiente memoria. En iPhone, recomendamos Safari de iOS 26 o posterior. Descarga inicial de varios cientos de MB; usa wifi. No tiene búsqueda web ni sincronización entre dispositivos.</p><p>El historial se guarda en este navegador. El modelo puede cometer errores y no debe usarse como sustituto de asesoramiento profesional.</p></div><button class="danger" id="clearHistory">Borrar historial de este dispositivo</button><button class="activate dialog-close" id="doneAbout">Entendido</button></dialog>
+<dialog id="about"><div class="dialog-head"><div class="brand-mark"><span></span></div><button class="icon" id="closeAbout" aria-label="Cerrar">×</button></div><h2>Sobre Ulisanszz</h2><p>Un asistente general independiente, con modelos de lenguaje abiertos que se ejecutan en tu navegador.</p><div class="about-detail"><strong>Versión 0.2 Beta · Dos niveles de IA</strong><p>Utiliza WebGPU cuando está disponible, con un modo CPU alternativo más lento. Requiere suficiente memoria. En iPhone, recomendamos Safari de iOS 26 o posterior. Modo ligero: Qwen2.5 0.5B. Modo avanzado: Qwen2.5 1.5B, que necesita más memoria (descarga de aproximadamente 1,6 GB en modo CPU). Usa wifi. No tiene búsqueda web ni sincronización entre dispositivos.</p><p>El historial se guarda en este navegador. El modelo puede cometer errores y no debe usarse como sustituto de asesoramiento profesional.</p></div><button class="danger" id="clearHistory">Borrar historial de este dispositivo</button><button class="activate dialog-close" id="doneAbout">Entendido</button></dialog>
 <div id="toast" class="toast" role="status" hidden></div>
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=0.2"></script>
 </body></html>

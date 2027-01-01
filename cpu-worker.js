@@ -1,4 +1,4 @@
-let generator, TextStreamer, criterion;
+let generator, TextStreamer, criterion, advanced=false;
 self.onmessage=async({data})=>{
  try{
   if(data.type==='load'){
@@ -6,7 +6,8 @@ self.onmessage=async({data})=>{
    hf.env.allowLocalModels=false;hf.env.useBrowserCache=true;
    hf.env.backends.onnx.wasm.numThreads=1;
    TextStreamer=hf.TextStreamer;criterion=new hf.InterruptableStoppingCriteria();
-   generator=await hf.pipeline('text-generation','onnx-community/Qwen2.5-0.5B-Instruct',{
+   advanced=data.size==='advanced';
+   generator=await hf.pipeline('text-generation',advanced?'onnx-community/Qwen2.5-1.5B-Instruct':'onnx-community/Qwen2.5-0.5B-Instruct',{
     device:'wasm',dtype:'q8',progress_callback:p=>{
       if(p.status==='progress'){self.postMessage({type:'progress',progress:(p.progress||0)/100,text:'Descargando '+(p.file||'modelo')});}
       else if(p.status==='initiate'){self.postMessage({type:'progress',progress:0,text:'Preparando '+(p.file||'modelo')});}
@@ -15,7 +16,7 @@ self.onmessage=async({data})=>{
   }else if(data.type==='generate'){
    criterion.reset();
    const streamer=new TextStreamer(generator.tokenizer,{skip_prompt:true,skip_special_tokens:true,callback_function:text=>self.postMessage({type:'token',text})});
-   await generator(data.messages,{max_new_tokens:220,do_sample:false,streamer,stopping_criteria:[criterion]});
+   await generator(data.messages,{max_new_tokens:advanced?350:220,do_sample:false,streamer,stopping_criteria:[criterion]});
    self.postMessage({type:'done'});
   }else if(data.type==='stop'){criterion?.interrupt()}
  }catch(e){self.postMessage({type:'error',message:e?.message||'El dispositivo no pudo ejecutar el modelo'})}
