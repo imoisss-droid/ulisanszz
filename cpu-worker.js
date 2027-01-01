@@ -1,4 +1,8 @@
 let generator, TextStreamer, criterion, advanced=false;
+function repeated(text){
+ const tail=text.slice(-1000);
+ return [...tail.matchAll(/([\p{L}]{1,12})\1{8,}/gu)].some(m=>m[0].length>=36)||[...tail.matchAll(/([^\r\n]{3,48})\1{3,}/g)].some(m=>m[0].length>=88&&/[\p{L}]/u.test(m[1]));
+}
 self.onmessage=async({data})=>{
  try{
   if(data.type==='load'){
@@ -15,10 +19,10 @@ self.onmessage=async({data})=>{
    self.postMessage({type:'ready'});
   }else if(data.type==='generate'){
    criterion.reset();
-   const max=advanced?440:300;let count=0;
-   const streamer=new TextStreamer(generator.tokenizer,{skip_prompt:true,skip_special_tokens:true,token_callback_function:tokens=>count+=tokens.length,callback_function:text=>self.postMessage({type:'token',text})});
-   await generator(data.messages,{max_new_tokens:max,do_sample:false,streamer,stopping_criteria:[criterion]});
-   self.postMessage({type:'done',truncated:count>=max});
+   const max=Math.min(advanced?440:300,Number(data.max)||440);let count=0,output="",loop=false;
+   const streamer=new TextStreamer(generator.tokenizer,{skip_prompt:true,skip_special_tokens:true,token_callback_function:tokens=>count+=tokens.length,callback_function:text=>{if(loop)return;output+=text;self.postMessage({type:'token',text});if(repeated(output)){loop=true;criterion.interrupt();self.postMessage({type:'loop'});}}});
+   await generator(data.messages,{max_new_tokens:max,do_sample:!!data.attempt,...(data.attempt?{temperature:.6,top_p:.9}:{}),repetition_penalty:1.12,streamer,stopping_criteria:[criterion]});
+   self.postMessage({type:'done',truncated:!loop&&count>=max});
   }else if(data.type==='stop'){criterion?.interrupt()}
  }catch(e){self.postMessage({type:'error',message:e?.message||'El dispositivo no pudo ejecutar el modelo'})}
 };
